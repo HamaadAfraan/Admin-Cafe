@@ -715,7 +715,7 @@ export function UserProfilesModal({ open, onOpenChange, initialTab = "profiles" 
                     className={`px-3 py-1 rounded text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === "recharges" ? "bg-cyan-600 text-white shadow" : "text-slate-400 hover:text-white"
                       }`}
                   >
-                    💎 Diamond Requests
+                    💰 Wallet Recharges
                     {pendingRechargesCount > 0 && (
                       <span className="bg-red-600 text-white px-1.5 py-0.2 rounded-full text-[10px] font-black animate-pulse">
                         {pendingRechargesCount}
@@ -776,7 +776,7 @@ export function UserProfilesModal({ open, onOpenChange, initialTab = "profiles" 
                       </div>
 
                       <div className="flex items-center gap-1.5 bg-emerald-950 border border-emerald-400/50 px-2.5 py-1 rounded-full text-xs font-black text-emerald-300">
-                        <span>🪙 {selectedUser.redeemableDiamonds} Redeemable Diamonds</span>
+                        <span>💰 Wallet Money : ₹{selectedUser.redeemableDiamonds} </span>
                       </div>
                     </div>
 
@@ -1105,8 +1105,8 @@ export function UserProfilesModal({ open, onOpenChange, initialTab = "profiles" 
                               </div>
 
                               <div className="flex items-center gap-1 bg-emerald-950/80 border border-emerald-500/50 px-2 py-0.5 rounded-full text-[10px] font-black text-emerald-300">
-                                <span>🪙</span>
-                                <span>{u.redeemableDiamonds} Diamonds</span>
+                                <span>💰</span>
+                                <span>₹{u.redeemableDiamonds} Wallet</span>
                               </div>
                             </div>
 

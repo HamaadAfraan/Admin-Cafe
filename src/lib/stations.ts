@@ -33,29 +33,29 @@ export const RATE_PER_HOUR: Record<StationKind, number> = {
   sim: 250,
   ps5: 150,
   ps4: 100,
-  pc: 120,
+  pc: 150,
 };
 
 export const PRICING_TABLE: Record<string, Record<number, { p30: number; p60: number }>> = {
   ps5_vip: {
     1: { p30: 100, p60: 180 },
     2: { p30: 160, p60: 250 },
-    3: { p30: 210, p60: 320 },
-    4: { p30: 260, p60: 400 },
+    3: { p30: 240, p60: 330 },
+    4: { p30: 280, p60: 400 },
   },
   ps5: {
     1: { p30: 80, p60: 150 },
     2: { p30: 120, p60: 200 },
-    3: { p30: 150, p60: 280 },
+    3: { p30: 180, p60: 300 },
   },
   ps4: {
     1: { p30: 50, p60: 100 },
-    2: { p30: 100, p60: 160 },
-    3: { p30: 150, p60: 240 },
-    4: { p30: 180, p60: 280 },
+    2: { p30: 100, p60: 180 },
+    3: { p30: 150, p60: 250 },
+    4: { p30: 200, p60: 320 },
   },
   pc: {
-    1: { p30: 70, p60: 120 },
+    1: { p30: 80, p60: 150 },
   },
   sim: {
     1: { p30: 150, p60: 250 },
@@ -73,7 +73,7 @@ export function calculateDynamicPrice(
   const isSimulator = kind === "sim" || stationId.startsWith("SIM-");
 
   if (isSimulator && totalPlayedMinutes <= 10) {
-    return { amount: 50, rateType: "10m Rate" };
+    return { amount: 80, rateType: "10m Rate" };
   }
 
   const isVip = stationId === "PS5-01" || stationId === "PS5-02";

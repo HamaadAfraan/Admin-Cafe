@@ -37,6 +37,8 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "STRANGER'S GAMING CAFE" },
+      { name: "robots", content: "noindex, nofollow, noarchive" },
+      { name: "googlebot", content: "noindex, nofollow, noarchive" },
       {
         name: "description",
         content:
@@ -166,6 +168,13 @@ function Dashboard() {
 
   useEffect(() => {
     setIsMounted(true);
+    let meta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "robots";
+    document.head.appendChild(meta);
+  }
+  meta.content = "noindex, nofollow, noarchive";
 
     const fetchAllCafeTimings = async () => {
       try {

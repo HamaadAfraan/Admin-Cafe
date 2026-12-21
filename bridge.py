@@ -27,16 +27,36 @@ HIDE_IMAGE_PATH = os.path.join(BASE_DIR, "assets", "hide.jpeg")
 LAST_REQUEST_TIMES = {}
 
 PC_STATES = {
+    "PC-01": "LOCKED",
+    "PC-02": "LOCKED",
     "PC-1": "LOCKED",
     "PC-2": "LOCKED",
-    "TRUCK": "LOCKED"
-}
-PC_SSH_CONFIGS = {
-"192.168.1.50": 'sshpass -p 3313 ssh Stranger@192.168.1.50 "psexec -accepteula -s -i -d C:\\Windows\\system32\\rundll32.exe user32.dll,LockWorkStation"',
-"192.168.1.51": 'sshpass -p 3313 ssh Stranger@192.168.1.51 "schtasks /run /tn LockMyPC"',
-"TRUCK": 'sshpass -p 3313 ssh Stranger@192.168.1.50 "psexec -accepteula -s -i -d C:\\Windows\\system32\\rundll32.exe user32.dll,LockWorkStation"'
+    "SIM-03": "LOCKED",
+    "TRUCK": "LOCKED",
 }
 
+# --- Specific SSH Lock Mapping ---
+PC_SSH_CONFIGS = {
+    "PC-1": 'sshpass -p \'3313\' ssh Stranger@192.168.1.50 "psexec -accepteula -s -i 1 -d C:\\Windows\\System32\\rundll32.exe user32.dll,LockWorkStation"',
+    "TRUCK": 'sshpass -p \'3313\' ssh Stranger@192.168.1.50 "psexec -accepteula -s -i 2 -d C:\\Windows\\System32\\rundll32.exe user32.dll,LockWorkStation"',
+    "PC-2": 'sshpass -p \'3313\' ssh Stranger@192.168.1.51 "schtasks /run /tn LockMyPC"',
+}
+
+PC_IP_TO_KEY = {
+    "192.168.1.50": "PC-1",
+    "192.168.1.51": "PC-2",
+    "192.168.1.52": "TRUCK",
+}
+
+def resolve_pc_key(ip, station_id=""):
+    sid = (station_id or "").upper().strip()
+    if "TRUCK" in sid or sid in ["SIM-03", "SIM-3"]:
+        return "TRUCK"
+    if sid in ["PC-01", "PC-1"]:
+        return "PC-1"
+    if sid in ["PC-02", "PC-2"]:
+        return "PC-2"
+    return PC_IP_TO_KEY.get((ip or "").strip())
 
 def get_local_ip():
     try:
@@ -52,16 +72,14 @@ def get_local_ip():
 def execute_pc_command(ip, action, station_id=""):
     def _pc_task():
         try:
-            logging.info(f"[PC CONTROL] Station: {station_id} | Target IP: {ip} | Action: {action}")
+            pc_key = resolve_pc_key(ip, station_id)
+            logging.info(f"[PC CONTROL] Station: {station_id} | Key: {pc_key} | Target IP: {ip} | Action: {action}")
             if action in ["LOCK", "EXPIRE", "STOP", "SESSION_EXPIRE", "EXPIRE_LOCK", "END", "POWER_OFF"]:
-                cmd = None
-                if "TRUCK" in station_id.upper():
-                    cmd = PC_SSH_CONFIGS.get("TRUCK")
-                else:
-                    cmd = PC_SSH_CONFIGS.get(ip)
-
+                cmd = PC_SSH_CONFIGS.get(pc_key) if pc_key else None
                 if cmd:
-                    subprocess.run(cmd, shell=True, capture_output=True, timeout=5)
+                    res = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=8)
+                    if res.returncode != 0:
+                        logging.warning(f"[PC LOCK STDERR] {res.stderr.strip()}")
                 else:
                     if ip in ["127.0.0.1", "localhost", get_local_ip()]:
                         if platform.system() == "Windows":
@@ -216,9 +234,11 @@ def handle_control():
     logging.info(f"[EXECUTING] Station: {station_id} | Action: {action} | IP: {ip}")
 
     # Handle PC / SSH Control
-    if "PC" in station_id or "TRUCK" in station_id or ip in PC_SSH_CONFIGS:
+    pc_key = resolve_pc_key(ip, station_id)
+    if pc_key:
         if action in ["START", "PLAY", "RESUME", "INIT", "UNLOCK", "POWER_ON"]:
             PC_STATES[station_id] = "UNLOCKED"
+            execute_pc_command(ip, "UNLOCK", station_id=station_id)
             return jsonify({"status": "success", "message": f"{station_id} UNLOCKED"}), 200
         elif action in ["LOCK", "EXPIRE", "SESSION_EXPIRE", "EXPIRE_LOCK", "STOP", "END", "POWER_OFF"]:
             PC_STATES[station_id] = "LOCKED"

@@ -72,32 +72,40 @@ export function calculateDynamicPrice(
 
   const isSimulator = kind === "sim" || stationId.startsWith("SIM-");
 
-  if (isSimulator && totalPlayedMinutes <= 10) {
-    return { amount: 80, rateType: "10m Rate" };
+  if (isSimulator) {
+    if (totalPlayedMinutes <= 10) {
+      return {
+        amount: Math.round((70 / 10) * totalPlayedMinutes),
+        rateType: "10m Rate",
+      };
+    }
+    if (totalPlayedMinutes <= 30) {
+      return {
+        amount: Math.round((150 / 30) * totalPlayedMinutes),
+        rateType: "30m Rate",
+      };
+    }
+    return {
+      amount: Math.round((250 / 60) * totalPlayedMinutes),
+      rateType: "1h Rate",
+    };
   }
 
   const isVip = stationId === "PS5-01" || stationId === "PS5-02";
-  const categoryKey = isSimulator ? "sim" : (kind === "ps5" && isVip ? "ps5_vip" : kind);
-
+  const categoryKey = kind === "ps5" && isVip ? "ps5_vip" : kind;
   const category = PRICING_TABLE[categoryKey] ?? PRICING_TABLE["ps5"] ?? {};
   const rates = category[players] ?? category[1] ?? { p30: 0, p60: 0 };
 
-  let amount = 0;
-  let rateType = "";
-
   if (totalPlayedMinutes <= 30) {
-    const perMinuteRate = rates.p30 / 30;
-    amount = totalPlayedMinutes * perMinuteRate;
-    rateType = "30m Rate";
-  } else {
-    const perMinuteRate = rates.p60 / 60;
-    amount = totalPlayedMinutes * perMinuteRate;
-    rateType = "1h Rate";
+    return {
+      amount: Math.round((rates.p30 / 30) * totalPlayedMinutes),
+      rateType: "30m Rate",
+    };
   }
 
   return {
-    amount: Math.round(amount),
-    rateType,
+    amount: Math.round((rates.p60 / 60) * totalPlayedMinutes),
+    rateType: "1h Rate",
   };
 }
 

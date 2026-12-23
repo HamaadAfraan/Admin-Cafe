@@ -128,8 +128,125 @@ function Dashboard() {
   const [recordSearch, setRecordSearch] = useState("");
   const [recordCategory, setRecordCategory] = useState("all");
 
-  const [dateFilterMode, setDateFilterMode] = useState<"all" | "today" | "yesterday" | "custom">("all");
+
+  const [dateFilterMode, setDateFilterMode] = useState<
+    "all" | "today" | "yesterday" | "this_week" | "last_week" | "this_month" | "last_month" | "last_6_months" | "custom"
+  >("all");
   const [customDate, setCustomDate] = useState("");
+  const [customDateEnd, setCustomDateEnd] = useState("");
+  const [recordSort, setRecordSort] = useState<
+    "newest" | "oldest" | "amount_high" | "amount_low"
+  >("newest");
+
+  const BILLING_START_DAY = 10;
+
+const activeRecordRange = useMemo<{ start: string | null; end: string | null }>(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    const d = now.getDate();
+
+    const today = new Date(y, m, d);
+    const todayKey = toDateKey(today);
+
+    if (dateFilterMode === "all") return { start: null, end: null };
+    if (dateFilterMode === "today") return { start: todayKey, end: todayKey };
+
+    if (dateFilterMode === "yesterday") {
+      const prev = new Date(y, m, d - 1);
+      const prevKey = toDateKey(prev);
+      return { start: prevKey, end: prevKey };
+    }
+
+    const cycleYear = d >= BILLING_START_DAY ? y : y;
+    const cycleMonth = d >= BILLING_START_DAY ? m : m - 1;
+    const currentCycleStart = new Date(cycleYear, cycleMonth, BILLING_START_DAY);
+
+    const dayOfWeek = today.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+    const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+
+    if (dateFilterMode === "this_week") {
+      const weekStart = new Date(y, m, d - diffToMonday);
+      return { start: toDateKey(weekStart), end: todayKey };
+    }
+
+    if (dateFilterMode === "last_week") {
+      const lastWeekStart = new Date(y, m, d - diffToMonday - 7);
+      const lastWeekEnd = new Date(y, m, d - diffToMonday - 1);
+      return { start: toDateKey(lastWeekStart), end: toDateKey(lastWeekEnd) };
+    }
+
+    if (dateFilterMode === "this_month") {
+      return { start: toDateKey(currentCycleStart), end: todayKey };
+    }
+
+    if (dateFilterMode === "last_month") {
+      const prevCycleStart = new Date(
+        currentCycleStart.getFullYear(),
+        currentCycleStart.getMonth() - 1,
+        BILLING_START_DAY
+      );
+      const prevCycleEnd = new Date(
+        currentCycleStart.getFullYear(),
+        currentCycleStart.getMonth(),
+        BILLING_START_DAY - 1
+      );
+      return { start: toDateKey(prevCycleStart), end: toDateKey(prevCycleEnd) };
+    }
+
+    if (dateFilterMode === "last_6_months") {
+      const sixCycleStart = new Date(
+        currentCycleStart.getFullYear(),
+        currentCycleStart.getMonth() - 5,
+        BILLING_START_DAY
+      );
+      return { start: toDateKey(sixCycleStart), end: todayKey };
+    }
+
+    return {
+      start: customDate || null,
+      end: customDateEnd || customDate || null,
+    };
+  }, [dateFilterMode, customDate, customDateEnd]);
+
+  const MONTH_MAP: Record<string, string> = {
+    jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
+    jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
+  };
+
+  function toDateKey(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function normalizeRecordDate(raw: unknown, timestamp?: unknown): string {
+    if (raw && typeof raw === "object" && typeof (raw as any).toDate === "function") {
+      return toDateKey((raw as any).toDate());
+    }
+    if (typeof raw === "string" && raw.trim()) {
+      const s = raw.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+
+      const monMatch = s.match(/^(\d{1,2})[\s-]([A-Za-z]{3})[\s-](\d{4})$/);
+      if (monMatch) {
+        const mm = MONTH_MAP[monMatch[2].toLowerCase()];
+        if (mm) return `${monMatch[3]}-${mm}-${monMatch[1].padStart(2, "0")}`;
+      }
+
+      const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (dmyMatch) {
+        return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, "0")}-${dmyMatch[1].padStart(2, "0")}`;
+      }
+    }
+    if (timestamp) {
+      const d =
+        typeof timestamp === "object" && typeof (timestamp as any).toDate === "function"
+          ? (timestamp as any).toDate()
+          : new Date(timestamp as any);
+      if (!Number.isNaN(d.getTime())) return toDateKey(d);
+    }
+    return "";
+  }
+
 
   const [showBookings, setShowBookings] = useState(false);
   const [showUserProfiles, setShowUserProfiles] = useState(false);
@@ -169,12 +286,12 @@ function Dashboard() {
   useEffect(() => {
     setIsMounted(true);
     let meta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
-  if (!meta) {
-    meta = document.createElement("meta");
-    meta.name = "robots";
-    document.head.appendChild(meta);
-  }
-  meta.content = "noindex, nofollow, noarchive";
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "robots";
+      document.head.appendChild(meta);
+    }
+    meta.content = "noindex, nofollow, noarchive";
 
     const fetchAllCafeTimings = async () => {
       try {
@@ -350,61 +467,56 @@ function Dashboard() {
     ? (mgr.history || (mgr as any).sessionHistory || [])
     : [];
 
-  const filteredRecords = historyLogs.filter((log) => {
-    const searchLower = recordSearch.toLowerCase();
-    const stId = (log.stationId || "").toUpperCase();
-    const stDisplayName = (STATION_NAMES[log.stationId] || log.stationId).toLowerCase();
-    const custName = (log.customer || "").toLowerCase();
-    const logDate = (log.date || "").toLowerCase();
-    const displayDateStr = formatExactDate(log).toLowerCase();
+  const filteredRecords = historyLogs
+    .filter((log) => {
+      const searchLower = recordSearch.toLowerCase();
+      const stId = (log.stationId || "").toUpperCase();
+      const stDisplayName = (STATION_NAMES[log.stationId] || log.stationId).toLowerCase();
+      const custName = (log.customer || "").toLowerCase();
+      const logDate = (log.date || "").toLowerCase();
+      const exactDateStr = formatExactDate(log);
+      const displayDateStr = exactDateStr.toLowerCase();
 
-    const matchesSearch =
-      custName.includes(searchLower) ||
-      stId.toLowerCase().includes(searchLower) ||
-      stDisplayName.includes(searchLower) ||
-      logDate.includes(searchLower) ||
-      displayDateStr.includes(searchLower) ||
-      (stId.startsWith("SIM") && "simulator".includes(searchLower));
+      const matchesSearch =
+        custName.includes(searchLower) ||
+        stId.toLowerCase().includes(searchLower) ||
+        stDisplayName.includes(searchLower) ||
+        logDate.includes(searchLower) ||
+        displayDateStr.includes(searchLower) ||
+        (stId.startsWith("SIM") && "simulator".includes(searchLower));
 
-    if (!matchesSearch) return false;
+      if (!matchesSearch) return false;
 
-    if (dateFilterMode !== "all") {
-      const logTime = log.timestamp ? new Date(log.timestamp) : new Date();
-      const today = new Date();
-      const yesterday = new Date();
-      yesterday.setDate(today.getDate() - 1);
-
-      const isSameDate = (d1: Date, d2: Date) =>
-        d1.getDate() === d2.getDate() &&
-        d1.getMonth() === d2.getMonth() &&
-        d1.getFullYear() === d2.getFullYear();
-
-      if (dateFilterMode === "today" && !isSameDate(logTime, today)) {
-        return false;
+      if (activeRecordRange.start || activeRecordRange.end) {
+        const logKey = normalizeRecordDate(exactDateStr || log.date || "", log.timestamp);
+        if (!logKey) return false;
+        if (activeRecordRange.start && logKey < activeRecordRange.start) return false;
+        if (activeRecordRange.end && logKey > activeRecordRange.end) return false;
       }
-      if (dateFilterMode === "yesterday" && !isSameDate(logTime, yesterday)) {
-        return false;
-      }
-      if (dateFilterMode === "custom" && customDate) {
-        const customD = new Date(customDate);
-        if (!isSameDate(logTime, customD)) {
-          return false;
-        }
-      }
-    }
 
-    const cat = recordCategory;
-    const logKind = log.kind || (stId.startsWith("PS5") ? "ps5" : stId.startsWith("PS4") ? "ps4" : stId.startsWith("PC") ? "pc" : "sim");
+      const cat = recordCategory;
+      const logKind =
+        log.kind ||
+        (stId.startsWith("PS5") ? "ps5" : stId.startsWith("PS4") ? "ps4" : stId.startsWith("PC") ? "pc" : "sim");
 
-    if (cat === "all") return true;
-    if (cat === "vip") return stId === "PS5-01" || stId === "PS5-02";
-    if (cat === "ps5") return logKind === "ps5" && stId !== "PS5-01" && stId !== "PS5-02";
-    if (cat === "ps4") return logKind === "ps4";
-    if (cat === "pc") return logKind === "pc" && !stId.startsWith("SIM-");
-    if (cat === "sim") return logKind === "sim" || stId.startsWith("SIM-");
+      if (cat === "all") return true;
+      if (cat === "vip") return stId === "PS5-01" || stId === "PS5-02";
+      if (cat === "ps5") return logKind === "ps5" && stId !== "PS5-01" && stId !== "PS5-02";
+      if (cat === "ps4") return logKind === "ps4";
+      if (cat === "pc") return logKind === "pc" && !stId.startsWith("SIM-");
+      if (cat === "sim") return logKind === "sim" || stId.startsWith("SIM-");
 
-    return true;
-  });
+      return true;
+    })
+    .sort((a, b) => {
+      if (recordSort === "amount_high") return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      if (recordSort === "amount_low") return (Number(a.amount) || 0) - (Number(b.amount) || 0);
+
+      const keyA = normalizeRecordDate(formatExactDate(a) || a.date || "", a.timestamp);
+      const keyB = normalizeRecordDate(formatExactDate(b) || b.date || "", b.timestamp);
+      if (recordSort === "oldest") return keyA.localeCompare(keyB);
+      return keyB.localeCompare(keyA);
+    });
 
   const totalFilteredEarnings = filteredRecords.reduce((acc, curr) => acc + (curr.amount || 0), 0);
   const totalCompletedSessions = filteredRecords.length;
@@ -544,8 +656,8 @@ function Dashboard() {
               >
                 <s.icon
                   className={`size-4 ${isActiveStat && hasValue
-                      ? "text-red-500 animate-pulse"
-                      : "text-slate-400"
+                    ? "text-red-500 animate-pulse"
+                    : "text-slate-400"
                     }`}
                 />
                 <span className="text-xs font-bold text-slate-300 uppercase">{s.label}:</span>
@@ -1238,7 +1350,9 @@ function Dashboard() {
                     Customer Session History
                   </h2>
                   <p className="text-[11px] text-slate-400">
-                    Live session logs and billing summary
+                    {activeRecordRange.start || activeRecordRange.end
+                      ? `Cycle Range: ${activeRecordRange.start || "Start"} → ${activeRecordRange.end || "End"}`
+                      : "Live session logs and billing summary"}
                   </p>
                 </div>
               </div>
@@ -1255,15 +1369,20 @@ function Dashboard() {
                 <div className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-400">
                   <IndianRupee className="size-3.5" /> Revenue: ₹{totalFilteredEarnings}
                 </div>
-                <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-slate-400 hover:text-white cursor-pointer" onClick={() => setShowRecords(false)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 w-8 p-0 text-slate-400 hover:text-white cursor-pointer"
+                  onClick={() => setShowRecords(false)}
+                >
                   <X className="size-5" />
                 </Button>
               </div>
             </div>
 
-            {/* SEARCH, CATEGORY & DATE FILTER CONTROLS */}
+            {/* SEARCH, CATEGORY, DATE & SORT CONTROLS */}
             <div className="my-3 space-y-2.5">
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-2.5 size-4 text-slate-400" />
                   <Input
@@ -1274,27 +1393,35 @@ function Dashboard() {
                   />
                 </div>
 
-                <div className="relative w-40">
-                  <Calendar className="absolute left-2.5 top-2.5 size-4 text-amber-400 pointer-events-none" />
-                  <Input
-                    type="date"
-                    value={customDate}
-                    onChange={(e) => {
-                      setCustomDate(e.target.value);
-                      if (e.target.value) setDateFilterMode("custom");
-                    }}
-                    className="pl-8 h-9 text-xs bg-slate-950 border-slate-800 text-white focus:border-amber-500 font-mono"
-                  />
-                </div>
+                {/* Sort Dropdown */}
+                <select
+                  value={recordSort}
+                  onChange={(e) => setRecordSort(e.target.value as any)}
+                  className="h-9 px-3 rounded-md text-xs bg-slate-950 border border-slate-800 text-slate-200 focus:border-amber-500 outline-none cursor-pointer"
+                >
+                  <option value="newest">Sort: Newest</option>
+                  <option value="oldest">Sort: Oldest</option>
+                  <option value="amount_high">Sort: ₹ High → Low</option>
+                  <option value="amount_low">Sort: ₹ Low → High</option>
+                </select>
               </div>
 
-              <div className="flex items-center justify-between bg-slate-950 p-1.5 rounded-lg border border-slate-800">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 ml-1 mr-1">Date:</span>
+              {/* Date Presets (10th Billing Cycle) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 p-1.5 rounded-lg border border-slate-800">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 ml-1 mr-1">
+                    Date:
+                  </span>
                   {[
                     { id: "all", label: "All Time" },
                     { id: "today", label: "Today" },
                     { id: "yesterday", label: "Yesterday" },
+                    { id: "this_week", label: "This Week" },
+                    { id: "last_week", label: "Last Week" },
+                    { id: "this_month", label: "This Month" },
+                    { id: "last_month", label: "Last Month" },
+                    { id: "last_6_months", label: "Last 6 Months" },
+                    { id: "custom", label: "Custom Range" },
                   ].map((dt) => (
                     <Button
                       key={dt.id}
@@ -1307,7 +1434,10 @@ function Dashboard() {
                       }
                       onClick={() => {
                         setDateFilterMode(dt.id as any);
-                        if (dt.id !== "custom") setCustomDate("");
+                        if (dt.id !== "custom") {
+                          setCustomDate("");
+                          setCustomDateEnd("");
+                        }
                       }}
                     >
                       {dt.label}
@@ -1315,7 +1445,7 @@ function Dashboard() {
                   ))}
                 </div>
 
-                {dateFilterMode === "custom" && customDate && (
+                {dateFilterMode === "custom" && (customDate || customDateEnd) && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -1323,13 +1453,40 @@ function Dashboard() {
                     onClick={() => {
                       setDateFilterMode("all");
                       setCustomDate("");
+                      setCustomDateEnd("");
                     }}
                   >
-                    Clear Date ({customDate})
+                    Clear Range
                   </Button>
                 )}
               </div>
 
+              {/* From - To Custom Date Pickers */}
+              {dateFilterMode === "custom" && (
+                <div className="flex flex-wrap items-center gap-2 bg-slate-950 p-2 rounded-lg border border-amber-500/30">
+                  <div className="relative">
+                    <Calendar className="absolute left-2.5 top-2 size-3.5 text-amber-400 pointer-events-none" />
+                    <Input
+                      type="date"
+                      value={customDate}
+                      onChange={(e) => setCustomDate(e.target.value)}
+                      className="pl-8 h-8 w-40 text-xs bg-slate-900 border-slate-700 text-white font-mono"
+                    />
+                  </div>
+                  <span className="text-xs text-slate-400 font-bold">to</span>
+                  <div className="relative">
+                    <Calendar className="absolute left-2.5 top-2 size-3.5 text-amber-400 pointer-events-none" />
+                    <Input
+                      type="date"
+                      value={customDateEnd}
+                      onChange={(e) => setCustomDateEnd(e.target.value)}
+                      className="pl-8 h-8 w-40 text-xs bg-slate-900 border-slate-700 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Station Categories */}
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { id: "all", label: "All Stations" },
@@ -1379,7 +1536,8 @@ function Dashboard() {
                             {log.customer}
                           </p>
                           <p className="text-[11px] text-slate-400">
-                            Played: <strong className="text-slate-200">{log.minutes} mins</strong> {log.startTime ? `(${log.startTime}${log.endTime ? ' - ' + log.endTime : ''})` : ''}
+                            Played: <strong className="text-slate-200">{log.minutes} mins</strong>{" "}
+                            {log.startTime ? `(${log.startTime}${log.endTime ? " - " + log.endTime : ""})` : ""}
                           </p>
                         </div>
                       </div>
